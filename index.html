@@ -544,6 +544,20 @@ a.cli-v:hover{color:var(--saffron)}
 @keyframes grow{from{transform:scaleX(.2)}to{transform:none}}
 @keyframes pop{from{transform:translateY(14px) scale(.98);opacity:0}to{transform:none;opacity:1}}
 @keyframes flash{0%,35%{box-shadow:0 0 0 3px var(--saffron),0 0 0 10px var(--saffron-soft)}100%{box-shadow:0 0 0 3px transparent,0 0 0 10px transparent}}
+/* Reveal content as it enters the viewport without changing the page layout. */
+.scroll-reveal:where(:not(.pcard)){
+  transition:opacity .55s ease,translate .55s cubic-bezier(.22,1,.36,1);
+}
+.pcard.scroll-reveal{
+  transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s,border-color .35s,
+             opacity .55s ease,translate .55s cubic-bezier(.22,1,.36,1);
+}
+.scroll-reveal.is-pending{opacity:0;translate:0 18px}
+.scroll-reveal.is-pending:focus-within{opacity:1;translate:none;transition:none}
+@media (prefers-reduced-motion:reduce), print{
+  .scroll-reveal,.pcard.scroll-reveal,.scroll-reveal.is-pending{opacity:1;translate:none;transition:none}
+}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
@@ -1510,12 +1524,39 @@ function goTo(id) {
   setTimeout(() => el.classList.remove('flash'), 1900);
 }
 
+/* ---------------- Scroll reveal ---------------- */
+const revealObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.remove('is-pending');
+        revealObserver.unobserve(entry.target);
+      }
+    })
+  : null;
+
+function observeReveals() {
+  if (!revealObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  revealObserver.disconnect();
+  const targets = $$('#main .sec-head, #main .console, .about-p, .pillar, #focus, ' +
+    '#pgrid > *, #othersWrap > h3, #others > *, #timeline > *, #awardsList > *, ' +
+    '#skills .skills-grid, #eduGrid > *, #beyGrid > *, .contact-grid > *');
+  // Content already on screen or above it starts visible, including deep links.
+  const belowViewport = targets.filter(el => !el.classList.contains('scroll-reveal') &&
+    (el.hidden || el.getBoundingClientRect().top >= window.innerHeight));
+  for (const el of belowViewport) el.classList.add('scroll-reveal', 'is-pending');
+  for (const el of targets) {
+    if (el.classList.contains('is-pending')) revealObserver.observe(el);
+  }
+}
+
 function renderAll() {
   applyShell();
   renderHero(); renderAbout(); renderProjects(); renderExp(); renderAwards(); renderSkills(); renderEdu(); renderBeyond(); renderContact(); renderAsk();
   runSearch();
   $$('[data-icon]').forEach(el => { el.innerHTML = ic(el.dataset.icon); });
   frTypo(document.body);
+  observeReveals();
 }
 
 /* ---------------- Boot ---------------- */
